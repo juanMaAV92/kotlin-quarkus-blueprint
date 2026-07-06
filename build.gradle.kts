@@ -3,7 +3,6 @@ plugins {
     kotlin("plugin.allopen") version "2.2.21"
     id("io.quarkus") version "3.30.4"
     id("org.jlleitschuh.gradle.ktlint") version "12.1.2"
-    id("maven-publish")
 }
 
 group = "com.juanmaav"
@@ -35,7 +34,7 @@ dependencies {
     implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
 
     // Custom Utils (from GitHub Packages)
-    implementation("com.juanmaav:kotlin-utils:0.1.0")
+    implementation("com.juanmaav:kotlin-utils:0.2.0")
 
     // Testing
     testImplementation("io.quarkus:quarkus-junit5")

@@ -13,7 +13,7 @@ Template para microservicios y APIs con **Quarkus** y **Kotlin**, bajo **Arquite
 - **Runtime**: Quarkus 3.30.4
 - **Lenguaje**: Kotlin 2.2.21 / Java 21
 - **Observabilidad**: OpenTelemetry (W3C Trace Context)
-- **Core Library**: `kotlin-utils` (Flow Engine, Structured Logging, Retry, Validation)
+- **Core Library**: [`kotlin-utils` 0.2](https://juanmaav92.github.io/kotlin-utils) (Flow Engine, Structured Logging, Retry, Validation)
 - **Health Check**: SmallRye Health (`/health`)
 
 ## Arquitectura Hexagonal
@@ -23,7 +23,7 @@ com.juanmaav.blueprint
 ├── api/              # Adaptadores de entrada
 │   ├── controllers/  #   REST endpoints
 │   ├── dto/          #   Request/Response DTOs
-│   ├── exception/    #   Exception mappers (HttpException, PlatformException)
+│   ├── exception/    #   Exception mappers (UserNotFound → 404, HttpException, PlatformException)
 │   └── filters/      #   Response filters (X-Trace-Id)
 ├── core/             # Dominio y logica de negocio
 │   ├── domain/       #   Modelos de dominio (User, Page)
@@ -44,7 +44,7 @@ El dominio `users` muestra la arquitectura end to end:
 
 | Método | Ruta | Caso de uso | Notas |
 |---|---|---|---|
-| `POST` | `/users` | `CreateUserUseCase` | Orquestado con **FlowEngine** (saga): validar → persistir (retry) → en paralelo auditar/indexar → email async, con compensación |
+| `POST` | `/users` | `CreateUserUseCase` | Responde `201`. Orquestado con **FlowEngine** (saga): validar → persistir (retry) → en paralelo auditar/indexar → email async (fire-and-forget en un scope de aplicación), con compensación. Validación inválida responde `400 VALIDATION_FAILED` |
 | `GET` | `/users/{id}` | `GetUserUseCase` | Lectura simple; 404 si no existe |
 | `GET` | `/users?page=1&limit=10` | `ListUsersUseCase` | Lectura paginada |
 

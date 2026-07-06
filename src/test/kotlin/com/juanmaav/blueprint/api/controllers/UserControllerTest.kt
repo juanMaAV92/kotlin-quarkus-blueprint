@@ -17,7 +17,7 @@ class UserControllerTest {
             .`when`()
             .post("/users")
             .then()
-            .statusCode(200)
+            .statusCode(201)
             .body("id", notNullValue())
             .body("name", equalTo("Juan"))
             .body("email", equalTo("juan@test.com"))
@@ -32,7 +32,7 @@ class UserControllerTest {
             .`when`()
             .post("/users")
             .then()
-            .statusCode(500)
+            .statusCode(400)
             .body("code", equalTo("VALIDATION_FAILED"))
             .body("messages.size()", equalTo(3))
     }
@@ -56,7 +56,7 @@ class UserControllerTest {
                 .`when`()
                 .post("/users")
                 .then()
-                .statusCode(200)
+                .statusCode(201)
                 .extract()
                 .path<String>("id")
 
@@ -87,7 +87,7 @@ class UserControllerTest {
             .`when`()
             .post("/users")
             .then()
-            .statusCode(200)
+            .statusCode(201)
 
         given()
             .`when`()

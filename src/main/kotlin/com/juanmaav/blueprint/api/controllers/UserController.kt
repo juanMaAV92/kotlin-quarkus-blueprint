@@ -18,6 +18,7 @@ import jakarta.ws.rs.PathParam
 import jakarta.ws.rs.Produces
 import jakarta.ws.rs.QueryParam
 import jakarta.ws.rs.core.MediaType
+import org.jboss.resteasy.reactive.ResponseStatus
 
 @Path("/users")
 @Produces(MediaType.APPLICATION_JSON)
@@ -31,6 +32,7 @@ open class UserController
         private val listUsersPort: ListUsersPort,
     ) {
         @POST
+        @ResponseStatus(201)
         suspend fun create(request: CreateUserRequest): UserResponse {
             val user =
                 User(
@@ -65,7 +67,7 @@ open class UserController
 
 private fun User.toResponse(): UserResponse =
     UserResponse(
-        id = id!!,
+        id = checkNotNull(id) { "persisted user must have an id" },
         name = name,
         email = email,
     )

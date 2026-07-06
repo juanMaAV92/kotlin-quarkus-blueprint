@@ -11,10 +11,12 @@ import com.juanmaav.blueprint.core.usecase.steps.WelcomeEmailStep
 import com.juanmaav.platform.flow.dsl.flow
 import com.juanmaav.platform.logger.StructuredLogger
 import jakarta.enterprise.context.ApplicationScoped
+import kotlinx.coroutines.CoroutineScope
 
 @ApplicationScoped
 open class CreateUserUseCase(
     private val logger: StructuredLogger,
+    @BackgroundScope private val applicationScope: CoroutineScope,
     private val validationStep: ValidationStep,
     private val persistUserStep: PersistUserStep,
     private val auditLogStep: AuditLogStep,
@@ -24,7 +26,9 @@ open class CreateUserUseCase(
     override suspend fun execute(user: User): User {
         val context = UserContext(user)
 
-        return flow(context, logger) {
+        // asyncScope: the welcome email is true fire-and-forget — the response
+        // doesn't wait for it and it survives the request lifecycle.
+        return flow(context, logger, asyncScope = applicationScope) {
             step(validationStep)
             step(persistUserStep)
 

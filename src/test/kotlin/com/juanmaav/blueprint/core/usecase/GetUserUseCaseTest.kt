@@ -1,8 +1,8 @@
 package com.juanmaav.blueprint.core.usecase
 
 import com.juanmaav.blueprint.core.domain.User
+import com.juanmaav.blueprint.core.domain.UserNotFoundException
 import com.juanmaav.blueprint.infra.persistence.InMemoryUserRepository
-import com.juanmaav.platform.exception.HttpException
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -24,14 +24,14 @@ class GetUserUseCaseTest {
         }
 
     @Test
-    fun `should throw 404 when user is missing`() =
+    fun `should throw domain exception when user is missing`() =
         runTest {
             val ex =
-                assertThrows<HttpException> {
+                assertThrows<UserNotFoundException> {
                     useCase.execute("does-not-exist")
                 }
 
-            assertEquals(404, ex.httpStatus)
             assertEquals("USER_NOT_FOUND", ex.code)
+            assertEquals("does-not-exist", ex.details["userId"])
         }
 }

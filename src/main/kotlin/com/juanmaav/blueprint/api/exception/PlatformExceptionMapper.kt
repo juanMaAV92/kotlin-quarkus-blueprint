@@ -8,8 +8,14 @@ import jakarta.ws.rs.ext.Provider
 @Provider
 class PlatformExceptionMapper : ExceptionMapper<PlatformException> {
     override fun toResponse(e: PlatformException): Response {
-        return Response.status(500)
+        // Validation failures are client errors; any other business exception is a 500
+        val status = if (e.code == VALIDATION_FAILED) 400 else 500
+        return Response.status(status)
             .entity(e.toErrorResponse())
             .build()
+    }
+
+    private companion object {
+        const val VALIDATION_FAILED = "VALIDATION_FAILED"
     }
 }
