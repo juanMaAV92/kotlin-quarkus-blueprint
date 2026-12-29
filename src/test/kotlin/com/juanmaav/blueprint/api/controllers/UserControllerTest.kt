@@ -1,5 +1,6 @@
 package com.juanmaav.blueprint.api.controllers
 
+import com.juanmaav.blueprint.fakes.uniqueEmail
 import io.quarkus.test.junit.QuarkusTest
 import io.restassured.RestAssured.given
 import io.restassured.http.ContentType
@@ -11,16 +12,18 @@ import org.junit.jupiter.api.Test
 class UserControllerTest {
     @Test
     fun `should create user and return response with id`() {
+        val email = uniqueEmail()
+
         given()
             .contentType(ContentType.JSON)
-            .body("""{"name":"Juan","email":"juan@test.com","age":25}""")
+            .body("""{"name":"Juan","email":"$email","age":25}""")
             .`when`()
             .post("/users")
             .then()
             .statusCode(201)
             .body("id", notNullValue())
             .body("name", equalTo("Juan"))
-            .body("email", equalTo("juan@test.com"))
+            .body("email", equalTo(email))
             .header("X-Trace-Id", notNullValue())
     }
 
@@ -52,7 +55,7 @@ class UserControllerTest {
         val id =
             given()
                 .contentType(ContentType.JSON)
-                .body("""{"name":"Grace","email":"grace@test.com","age":40}""")
+                .body("""{"name":"Grace","email":"${uniqueEmail()}","age":40}""")
                 .`when`()
                 .post("/users")
                 .then()
@@ -70,7 +73,27 @@ class UserControllerTest {
     }
 
     @Test
+    fun `should return 404 for a non-uuid user id`() {
+        given()
+            .`when`()
+            .get("/users/abc")
+            .then()
+            .statusCode(404)
+            .body("code", equalTo("USER_NOT_FOUND"))
+    }
+
+    @Test
     fun `should return 404 when getting a missing user`() {
+        given()
+            .`when`()
+            .get("/users/00000000-0000-0000-0000-000000000000")
+            .then()
+            .statusCode(404)
+            .body("code", equalTo("USER_NOT_FOUND"))
+    }
+
+    @Test
+    fun `should return 404 when the id is not a uuid`() {
         given()
             .`when`()
             .get("/users/does-not-exist")
@@ -80,10 +103,22 @@ class UserControllerTest {
     }
 
     @Test
+    fun `created user carries version 0`() {
+        given()
+            .contentType(ContentType.JSON)
+            .body("""{"name":"Vera","email":"${uniqueEmail()}","age":28}""")
+            .`when`()
+            .post("/users")
+            .then()
+            .statusCode(201)
+            .body("version", equalTo(0))
+    }
+
+    @Test
     fun `should list users with pagination metadata`() {
         given()
             .contentType(ContentType.JSON)
-            .body("""{"name":"Linus","email":"linus@test.com","age":35}""")
+            .body("""{"name":"Linus","email":"${uniqueEmail()}","age":35}""")
             .`when`()
             .post("/users")
             .then()

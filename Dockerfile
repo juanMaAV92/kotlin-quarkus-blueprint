@@ -1,4 +1,5 @@
-FROM eclipse-temurin:21-jdk-alpine AS builder
+# syntax=docker/dockerfile:1.7
+FROM eclipse-temurin:25-jdk-alpine AS builder
 
 RUN apk add --no-cache git ca-certificates && \
     update-ca-certificates
@@ -10,23 +11,19 @@ RUN chmod +x gradlew
 COPY gradle gradle
 COPY build.gradle.kts settings.gradle.kts gradle.properties ./
 
-# Download dependencies (cached layer)
-ARG GITHUB_USERNAME
-ARG GITHUB_TOKEN
-ENV GITHUB_USERNAME=${GITHUB_USERNAME}
-ENV GITHUB_TOKEN=${GITHUB_TOKEN}
-RUN ./gradlew dependencies --no-daemon
+# GitHub Packages credentials come as BuildKit secrets: never stored in a layer.
+RUN --mount=type=secret,id=gh_user --mount=type=secret,id=gh_token \
+    GITHUB_USERNAME="$(cat /run/secrets/gh_user)" GITHUB_TOKEN="$(cat /run/secrets/gh_token)" \
+    ./gradlew dependencies --no-daemon > /dev/null
 
-# Build
 COPY src src
-RUN ./gradlew build -Dquarkus.package.type=fast-jar -x test --no-daemon
+RUN --mount=type=secret,id=gh_user --mount=type=secret,id=gh_token \
+    GITHUB_USERNAME="$(cat /run/secrets/gh_user)" GITHUB_TOKEN="$(cat /run/secrets/gh_token)" \
+    ./gradlew quarkusBuild -Dquarkus.package.jar.type=fast-jar --no-daemon
 
-# Runtime
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:25-jre-alpine
 
-RUN apk add --no-cache curl \
-    && addgroup -S quarkus \
-    && adduser -S quarkus -G quarkus
+RUN addgroup -S quarkus && adduser -S quarkus -G quarkus
 
 WORKDIR /deployments
 RUN chown quarkus:quarkus /deployments
@@ -41,5 +38,6 @@ EXPOSE 8080
 HEALTHCHECK NONE
 
 ENV QUARKUS_PROFILE=prod
-ENV JAVA_OPTS="-Dquarkus.http.host=0.0.0.0 -Djava.util.logging.manager=org.jboss.logmanager.LogManager"
-CMD ["java", "-jar", "quarkus-run.jar"]
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=50 -XX:+ExitOnOutOfMemoryError"
+# sh -c so $JAVA_OPTS expands; exec so java is PID 1 and receives SIGTERM.
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar quarkus-run.jar"]

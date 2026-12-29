@@ -31,5 +31,6 @@ class LoggerConfig {
 
     @Produces
     @ApplicationScoped
-    fun structuredLogger(traceProvider: TraceProvider): StructuredLogger = JsonStructuredLogger(serviceName, traceProvider)
+    fun structuredLogger(traceProvider: TraceProvider): StructuredLogger =
+        MaskingLogger(JsonStructuredLogger(serviceName, traceProvider, PersonalDataRedactor, instance = instanceName()))
 }

@@ -15,16 +15,8 @@ class ResponseTraceFilter : ContainerResponseFilter {
         responseContext: ContainerResponseContext,
     ) {
         val spanContext = Span.current().spanContext
-        val traceId =
-            if (spanContext.isValid) {
-                spanContext.traceId
-            } else {
-                // Fallback: Quarkus OTEL sometimes stores the traceId in the request context
-                requestContext.getProperty("quarkus.otel.traceId")?.toString()
-            }
-
-        traceId?.let {
-            responseContext.headers.add("X-Trace-Id", it)
+        if (spanContext.isValid) {
+            responseContext.headers.add("X-Trace-Id", spanContext.traceId)
         }
     }
 }

@@ -22,10 +22,12 @@ docs {
   # Create User
   Crea un nuevo usuario. Ejecuta el flujo completo:
   1. Validacion (nombre, email, edad >= 18)
-  2. Persistencia con retry
-  3. Email de bienvenida (async)
+  2. Persistencia y evento `user.created` (en la misma transacción)
+  3. Auditoría y correo de bienvenida, después del commit
   
   ## Errores posibles
   - `VALIDATION_FAILED` (400) — campos invalidos
+  - `INVALID_REQUEST_BODY` (400) — body mal formado o campo requerido ausente/null
+  - `USER_EMAIL_TAKEN` (409) — ya hay un usuario con ese email (sin distinguir mayúsculas ni espacios alrededor)
   - `500` — error interno
 }

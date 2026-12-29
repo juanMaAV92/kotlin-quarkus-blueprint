@@ -5,13 +5,65 @@ quarkus:
   jackson:
     property-naming-strategy: SNAKE_CASE
 
+  # What happens after SIGTERM, in ShutdownSequence. The budget: delay (0 s) + requests in flight
+  # (20 s) + publish and notify deliveries (5 s) = 25 s, plus at most 2 s to write the pending
+  # logs. ECS and Kubernetes give 30 s by default. Docker and Docker Swarm (which Dokploy runs on)
+  # give 10 s: there the service needs `stop_grace_period: 30s`, and a plain `docker stop`, `-t 30`.
+  # Raising either value needs a longer grace period. A request still running after the timeout is
+  # cut. With the console blocked, nobody reading it, the exit waits for it until it is killed.
+  shutdown:
+    timeout: ${SHUTDOWN_TIMEOUT:20S}
+    # Built into the jar. It is what lets the application act before the wait.
+    delay-enabled: true
+    delay: ${SHUTDOWN_DELAY:0S}
+
   http:
     port: 8080
+
+  datasource:
+    db-kind: postgresql
+    jdbc:
+      # A span per query. Those with no parent are dropped (OrphanDbSpanSampler).
+      telemetry: true
+      max-size: ${DB_POOL_MAX_SIZE:10}
+      acquisition-timeout: ${DB_ACQUISITION_TIMEOUT:3S}
+      idle-removal-interval: 5M
+      max-lifetime: 30M
+      additional-jdbc-properties:
+        # Server side, so a runaway query is cancelled even if the client is gone.
+        options: "-c statement_timeout=${DB_STATEMENT_TIMEOUT_MS:10000}"
+        # Keeps the DETAIL of a server error out of the exception message, which quotes the row
+        # values (an email, on a duplicate): that message ends in logs and in spans.
+        logServerErrorDetail: false
+
+  transaction-manager:
+    # Keep admission (app.db.admission-timeout) < statement (statement_timeout) < transaction.
+    default-transaction-timeout: ${DB_TRANSACTION_TIMEOUT:15S}
+
+  flyway:
+    migrate-at-start: ${DB_MIGRATE_AT_START:true}
+
+  hibernate-orm:
+    schema-management:
+      strategy: validate
 
   otel:
     enabled: true
     resource:
       attributes: "deployment.environment=${ENVIRONMENT:dev}"
+
+  rest-client:
+    notification:
+      url: ${NOTIFICATION_URL:http://localhost:8089}
+      connect-timeout: ${NOTIFICATION_CONNECT_TIMEOUT_MS:2000}
+      read-timeout: ${NOTIFICATION_READ_TIMEOUT_MS:5000}
+    account:
+      # Creating and undoing are tried twice each, so the HTTP timeout budget of a request against a
+      # hanging service is 4 x (connect + read), 28 s with these defaults. Retry waits and database
+      # time come on top of it.
+      url: ${ACCOUNT_URL:http://localhost:8090}
+      connect-timeout: ${ACCOUNT_CONNECT_TIMEOUT_MS:2000}
+      read-timeout: ${ACCOUNT_READ_TIMEOUT_MS:5000}
 
   smallrye-health:
     root-path: /health
@@ -19,9 +71,98 @@ quarkus:
   log:
     level: INFO
     console:
-      format: "%m%n"
+      json:
+        # Only for what is written while the app starts (the migrations): from StartupEvent on,
+        # LogSetup writes every line with our contract. These get its field names, but the level
+        # stays in upper case. This also turns LogSetup on.
+        enabled: true
+        key-overrides: "timestamp=time,logger-name=logger,thread-name=thread,stack-trace=stack_trace"
+        # A failed startup logs its exception as one text field, not as nested objects.
+        exception-output-type: formatted
+        excluded-keys: sequence,loggerClassName,mdc,ndc,hostName,processName,processId,threadId
+        date-format: "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'"
+        zone-id: UTC
+        additional-field:
+          service:
+            value: ${quarkus.application.name}
+          instance:
+            # HOSTNAME, else the name of the host (InstanceConfigSource).
+            value: ${app.instance}
+    handler:
+      console:
+        "structured-json":
+          # Our logger already writes JSON: print it as is. quarkus-logging-json also formats
+          # named console handlers until LogSetup replaces their formatter.
+          format: "%m%n"
+          # Our lines, the HTTP logs among them, are written by one thread from a queue: a request does
+          # not wait for the output, unless the queue is full (block), so no line is dropped. The
+          # thread of a line is still the one that logged it: it is put in before queueing. A kill
+          # that gives no chance to shut down (SIGKILL, out of memory) loses what is queued, at most
+          # queue-length lines and those waiting for room. A stop writes them before ending, giving
+          # an output that is stuck 2 s for the HTTP lines and no more.
+          async:
+            enabled: ${LOG_ASYNC_ENABLED:true}
+            queue-length: ${LOG_ASYNC_QUEUE_LENGTH:1024}
+            overflow: ${LOG_ASYNC_OVERFLOW:block}
     category:
+      "structured":
+        handlers: structured-json
+        # Never also through the JSON console handler — that is what produced double JSON.
+        use-parent-handlers: false
       "io.quarkus.resteasy.reactive.jackson.runtime.serialisers.ServerJacksonMessageBodyReader":
-        level: SEVERE
+        level: WARN
       "com.fasterxml.jackson.databind":
         level: WARN
+      # A REST client called from a thread with no Vert.x context (Parallel, an event handler) makes
+      # Quarkus look up the span of a null context when the response arrives. The call is traced
+      # all the same; this only silences the one-off "API usage issue" warning it leaves.
+      "io.opentelemetry.usage":
+        level: ERROR
+
+app:
+  http-log:
+    # One line per incoming request (step http.server). /health aside.
+    enabled: ${HTTP_LOG_ENABLED:true}
+    # One line per outgoing request (step http.client), a switch per client by its configKey.
+    clients:
+      account:
+        enabled: ${HTTP_LOG_CLIENT_ACCOUNT:false}
+      notification:
+        enabled: ${HTTP_LOG_CLIENT_NOTIFICATION:false}
+    # Headers that are written. Credentials (authorization, cookie, x-api-key...) never are.
+    headers: ${HTTP_LOG_HEADERS:user-agent,content-type}
+    # The JSON body of what was answered with 400 or more, masked and cut.
+    error-body: ${HTTP_LOG_ERROR_BODY:false}
+    error-body-max-bytes: ${HTTP_LOG_ERROR_BODY_MAX_BYTES:2048}
+  tracing:
+    # Share of the new traces that are sampled; a child follows its parent.
+    ratio: ${OTEL_TRACES_RATIO:1.0}
+  db:
+    # How long a request waits for a transaction slot before it is answered 503 DATABASE_BUSY.
+    admission-timeout: ${DB_ADMISSION_TIMEOUT:2S}
+  jobs:
+    # Strangler rule: each job runs in exactly one service. Turn it off where it must not run.
+    enabled: ${JOBS_ENABLED:true}
+    user-stats:
+      every: 5m
+  events:
+    relay:
+      # Delivers the events this service publishes. Not one of the jobs above: with it off, events
+      # are stored and nobody delivers them, unless another instance on the same database does.
+      enabled: ${OUTBOX_RELAY_ENABLED:true}
+
+"%test":
+  app:
+    jobs:
+      # No job firing on its own in the middle of a test: the tests call it directly.
+      enabled: false
+    events:
+      relay:
+        # Same for the outbox: the tests call runOnce().
+        enabled: false
+  quarkus:
+    rest-client:
+      notification:
+        url: http://localhost:1
+      account:
+        url: http://localhost:1

@@ -1,0 +1,27 @@
+meta {
+  name: Get User Profile
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/users/:id/profile
+  body: none
+  auth: none
+}
+
+params:path {
+  id: replace-with-an-id
+}
+
+docs {
+  # Get User Profile
+
+  El usuario con su cuenta (`null` si no tiene) y sus preferencias de notificación. Las dos
+  llamadas externas van en paralelo; si una falla, falla el perfil.
+
+  ## Errores posibles
+  - `USER_NOT_FOUND` (404)
+  - `ACCOUNT_SERVICE_TIMEOUT` / `NOTIFICATION_SERVICE_TIMEOUT` (504)
+  - `ACCOUNT_SERVICE_UNAVAILABLE` / `NOTIFICATION_SERVICE_UNAVAILABLE` (503)
+}

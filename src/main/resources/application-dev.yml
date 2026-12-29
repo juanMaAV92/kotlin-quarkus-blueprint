@@ -1,7 +1,4 @@
 quarkus:
-  devservices:
-    enabled: false
-
   otel:
     enabled: true
     sdk:
@@ -12,7 +9,9 @@ quarkus:
   log:
     level: DEBUG
     console:
-      format: "%m%n"
+      json:
+        enabled: false
+      format: "%d{HH:mm:ss} %-5p [%c{2.}] %s%e%n"
     category:
       "com.juanmaav":
         level: DEBUG

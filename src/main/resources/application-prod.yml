@@ -1,4 +1,10 @@
 quarkus:
+  datasource:
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+    jdbc:
+      url: jdbc:postgresql://${DB_HOST}:${DB_PORT:5432}/${DB_NAME}
+
   otel:
     enabled: true
     resource:
@@ -9,7 +15,7 @@ quarkus:
 
   http:
     so-reuse-port: true
-    idle-timeout: 60s
+    idle-timeout: ${HTTP_IDLE_TIMEOUT:60s}
 
   thread-pool:
     core-threads: ${QUARKUS_THREAD_POOL_CORE:4}

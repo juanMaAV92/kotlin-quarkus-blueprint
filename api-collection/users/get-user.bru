@@ -15,8 +15,8 @@ params:path {
 
 docs {
   # Get User
-  Devuelve un usuario por su id.
+  Devuelve un usuario por su id. La respuesta incluye `version` (úsala en `PUT /users/{id}`).
 
   ## Errores posibles
-  - `USER_NOT_FOUND` (404) — no existe un usuario con ese id
+  - `USER_NOT_FOUND` (404) — no existe un usuario con ese id, o el id no es un UUID
 }

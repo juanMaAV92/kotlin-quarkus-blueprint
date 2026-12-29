@@ -1,0 +1,49 @@
+meta {
+  name: Update User
+  type: http
+  seq: 4
+}
+
+put {
+  url: {{baseUrl}}/users/:id
+  body: json
+  auth: none
+}
+
+params:path {
+  id: replace-with-an-id
+}
+
+body:json {
+  {
+    "name": "Juan Martinez",
+    "email": "juan@example.com",
+    "age": 26,
+    "version": 0
+  }
+}
+
+docs {
+  # Update User
+
+  Reemplaza nombre, email y edad de un usuario. Flujo en una transacción:
+  validación → carga (y chequeo de versión) → guardado y evento `user.updated`; la auditoría corre después del commit.
+
+  ## Casuísticas
+
+  | Escenario | Resultado |
+  |-----------|-----------|
+  | Sin `version` | 200; gana el último en guardar |
+  | `version` igual a la actual | 200; `version` + 1 |
+  | `version` vieja (otro guardó antes) | 409 `USER_VERSION_CONFLICT` |
+  | `email` de otro usuario | 409 `USER_EMAIL_TAKEN` |
+  | Datos inválidos (aunque la versión sea vieja) | 400 `VALIDATION_FAILED` |
+  | Body mal formado o `version` no numérica | 400 `INVALID_REQUEST_BODY` |
+  | `id` inexistente o que no es UUID | 404 `USER_NOT_FOUND` |
+
+  ## Campos
+  - `name` (required): no vacío.
+  - `email` (required): debe contener `@`; se guarda sin espacios alrededor y en minúsculas.
+  - `age` (required): entero >= 18.
+  - `version` (optional): la `version` que devolvió el último GET/PUT. Si se omite, no se compara.
+}
