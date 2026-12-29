@@ -3,6 +3,8 @@ package com.juanmaav.blueprint.infra.client
 import com.juanmaav.blueprint.core.domain.User
 import com.juanmaav.blueprint.core.port.output.AccountServiceTimeoutException
 import com.juanmaav.blueprint.core.port.output.AccountServiceUnavailableException
+import com.juanmaav.blueprint.core.step.CreateAccount
+import com.juanmaav.blueprint.core.step.SaveAccount
 import com.juanmaav.blueprint.core.usecase.LinkAccountUseCase
 import com.juanmaav.blueprint.fakes.DirectTransactions
 import com.juanmaav.blueprint.fakes.InMemoryUserRepository
@@ -92,7 +94,9 @@ class RestAccountsTest {
         val users = InMemoryUserRepository()
         val user = users.insert(User.create("Ana", "ana@test.com", 30))
         val logger = RecordingLogger()
-        val link = LinkAccountUseCase(DirectTransactions(), users, RestAccounts(client, logger), logger, StepObserver.NONE)
+        val tx = DirectTransactions()
+        val create = CreateAccount(tx, users, RestAccounts(client, logger))
+        val link = LinkAccountUseCase(tx, users, create, SaveAccount(tx, users), logger, StepObserver.NONE)
 
         assertThrows<AccountServiceUnavailableException> { link.execute(user.id) }
 

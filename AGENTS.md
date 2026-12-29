@@ -7,7 +7,7 @@ Antes de dar algo por terminado: `./gradlew ktlintFormat build`. Si tocas logs o
 ## Qué usar
 
 - Todo cabe en la base: una función con `tx.write`. No uses `saga` para deshacer lo que el rollback ya deshace.
-- Cambia algo en otro servicio y en la base, y el cliente espera el resultado: `saga`. Cada `undo` tolera `null` y que la acción no se haya aplicado.
+- Cambia algo en otro servicio y en la base, y el cliente espera el resultado: `saga`. Cada paso es una clase de `core/step/`: `Step`, o `UndoableStep` si cambia algo que haya que revertir. Cada `undo` tolera `null` y que la acción no se haya aplicado.
 - Debe pasar sí o sí tras el commit y el cliente no espera: `events.publish`.
 - Se puede perder: `events.notify`.
 - Varias lecturas externas independientes: `Parallel`, fuera de la transacción.

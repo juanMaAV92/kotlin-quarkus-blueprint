@@ -8,6 +8,8 @@ import com.juanmaav.blueprint.core.port.output.AccountServiceUnavailableExceptio
 import com.juanmaav.blueprint.core.port.output.Accounts
 import com.juanmaav.blueprint.core.port.output.Transactions
 import com.juanmaav.blueprint.core.port.output.UserRepository
+import com.juanmaav.blueprint.core.step.CreateAccount
+import com.juanmaav.blueprint.core.step.SaveAccount
 import com.juanmaav.blueprint.fakes.DirectTransactions
 import com.juanmaav.blueprint.fakes.InMemoryUserRepository
 import com.juanmaav.blueprint.fakes.RecordingLogger
@@ -44,7 +46,7 @@ class LinkAccountUseCaseTest {
     private fun useCase(
         users: UserRepository = repository,
         tx: Transactions = DirectTransactions(),
-    ) = LinkAccountUseCase(tx, users, accounts, logger, observer)
+    ) = LinkAccountUseCase(tx, users, CreateAccount(tx, users, accounts), SaveAccount(tx, users), logger, observer)
 
     private fun existing(accountId: String? = null): User = repository.insert(User.create("Ana", EMAIL, 30).copy(accountId = accountId))
 

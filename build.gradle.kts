@@ -49,7 +49,7 @@ dependencies {
     implementation("io.quarkus:quarkus-scheduler")
 
     // Custom Utils (from GitHub Packages)
-    implementation("com.juanmaav:kotlin-utils:0.3.0")
+    implementation("com.juanmaav:kotlin-utils:0.3.1")
 
     // Testing
     testImplementation("io.quarkus:quarkus-junit")

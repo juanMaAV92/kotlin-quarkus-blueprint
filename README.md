@@ -107,6 +107,8 @@ flowchart LR
 | Que algo pase sí o sí después del commit, sin que el cliente espere | `events.publish` | Se guarda con la transacción y se entrega **al menos una vez** | `CreateUserUseCase` → correo de bienvenida |
 | Un aviso que se puede perder (refrescar, limpiar caché) | `events.notify` | En memoria, tras el commit; sin reintentos | Sin uso en el ejemplo |
 
+Los pasos de una `saga` son clases de `core/step/`: `Step` si no hay nada que deshacer, `UndoableStep` si lo hay. Corren en el orden en que el caso de uso los llama.
+
 Un `EventHandler` es un bean: con implementarlo basta. El evento lleva `@EventName`. Un handler de `publish` falla lanzando y el relay lo reintenta (hasta 10 intentos, con espera `2^intento` segundos y máximo 5 minutos). Para leer de varios sitios a la vez, `Parallel`, fuera de toda transacción.
 
 ## Estructura
@@ -123,6 +125,7 @@ com.juanmaav.blueprint
 │   ├── domain/           #   modelos, reglas, eventos y errores
 │   ├── port/input/       #   lo que el servicio ofrece
 │   ├── port/output/      #   lo que necesita: repositorio, transacciones, eventos, servicios
+│   ├── step/             #   pasos de una saga, uno por clase
 │   └── usecase/          #   un caso de uso por operación
 └── infra/                # salida y plataforma
     ├── audit/            #   handlers de auditoría
@@ -359,6 +362,7 @@ La **prueba de carga** comprueba que, con la base saturada, el servicio rechaza 
 | Pieza | Dónde se usa |
 |---|---|
 | `saga` | `core/usecase/LinkAccountUseCase` |
+| `Step`, `UndoableStep` | `core/step/SaveAccount`, `core/step/CreateAccount` |
 | `StepObserver` | `infra/config/OtelStepObserver`: un span por paso |
 | `Parallel` y `ContextPropagator` | `infra/config/ConcurrencyConfig`, `core/usecase/GetUserProfileUseCase` |
 | `retry` | `infra/client/IdempotentCalls` |

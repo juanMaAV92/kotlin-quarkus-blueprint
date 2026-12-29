@@ -4,9 +4,10 @@ import com.juanmaav.blueprint.core.domain.AccountAlreadyLinkedException
 import com.juanmaav.blueprint.core.domain.User
 import com.juanmaav.blueprint.core.domain.UserNotFoundException
 import com.juanmaav.blueprint.core.port.input.LinkAccountPort
-import com.juanmaav.blueprint.core.port.output.Accounts
 import com.juanmaav.blueprint.core.port.output.Transactions
 import com.juanmaav.blueprint.core.port.output.UserRepository
+import com.juanmaav.blueprint.core.step.CreateAccount
+import com.juanmaav.blueprint.core.step.SaveAccount
 import com.juanmaav.platform.logger.StructuredLogger
 import com.juanmaav.platform.saga.StepObserver
 import com.juanmaav.platform.saga.saga
@@ -29,7 +30,8 @@ import java.util.UUID
 class LinkAccountUseCase(
     private val tx: Transactions,
     private val users: UserRepository,
-    private val accounts: Accounts,
+    private val createAccount: CreateAccount,
+    private val saveAccount: SaveAccount,
     private val logger: StructuredLogger,
     private val observer: StepObserver,
 ) : LinkAccountPort {
@@ -43,39 +45,11 @@ class LinkAccountUseCase(
         }
     }
 
-    private fun link(user: User): User {
-        // Chosen before the call, so the account can be deleted even if its creation never answered.
-        val key = UUID.randomUUID()
-        return saga("link_account", logger, observer) {
-            // The only undo: it also covers the save, which may fail after its commit.
-            val accountId =
-                step("create_account", undo = { created: String? -> discard(user.id, created, key) }) {
-                    accounts.create(key, user.email)
-                }
-            step("save_account") { save(user.id, accountId) }
+    private fun link(user: User): User =
+        saga("link_account", logger, observer) {
+            val accountId = step(createAccount, CreateAccount.Input(UUID.randomUUID(), user))
+            step(saveAccount, SaveAccount.Input(user.id, accountId))
         }
-    }
 
     private fun find(userId: String): User? = tx.read { users.findById(userId) }
-
-    private fun save(
-        userId: String,
-        accountId: String,
-    ): User =
-        tx.write {
-            val linked = users.linkAccount(userId, accountId)
-            val current = users.findById(userId) ?: throw UserNotFoundException(userId)
-            if (!linked) throw AccountAlreadyLinkedException(userId)
-            current
-        }
-
-    /** The order matters: if the link cannot be cleared this throws, and the account is kept. */
-    private fun discard(
-        userId: String,
-        accountId: String?,
-        key: UUID,
-    ) {
-        if (accountId != null) tx.write { users.unlinkAccount(userId, accountId) }
-        accounts.deleteByKey(key)
-    }
 }
