@@ -11,6 +11,7 @@ import io.quarkus.test.junit.TestProfile
 import io.restassured.RestAssured.given
 import jakarta.inject.Inject
 import jakarta.persistence.EntityManager
+import jakarta.transaction.TransactionManager
 import org.hamcrest.Matchers.equalTo
 import org.hibernate.Session
 import org.hibernate.SessionFactory
@@ -45,6 +46,9 @@ class JpaTransactionsTest {
     @Inject
     lateinit var repository: UserRepository
 
+    @Inject
+    lateinit var transactionManager: TransactionManager
+
     private fun newEntity(id: UUID = UUID.randomUUID()) =
         UserEntity().apply {
             this.id = id
@@ -71,6 +75,8 @@ class JpaTransactionsTest {
         val executor = Executors.newVirtualThreadPerTaskExecutor()
         val holder =
             executor.submit {
+                // This thread only: with the 2 s of the profile, a slow body would fail the holder and not itself.
+                transactionManager.setTransactionTimeout(30)
                 tx.read {
                     inside.countDown()
                     check(release.await(10, TimeUnit.SECONDS)) { "the holder was never released" }
@@ -228,6 +234,7 @@ class JpaTransactionsTest {
 
     @Test
     fun `when the pool is busy callers get DATABASE_BUSY quickly`() {
+        given().get("/health/live").then().statusCode(200) // the first request also starts the HTTP client
         whileThePermitIsTaken {
             val started = System.nanoTime()
             given()
