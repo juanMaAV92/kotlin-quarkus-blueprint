@@ -6,17 +6,18 @@ on:
   pull_request:
     branches: [ main ]
 
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: read
-    env:
-      # The token of this repository may not read the package of another one: see the README.
-      GITHUB_TOKEN: ${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
-      GITHUB_USERNAME: ${{ github.actor }}
+permissions:
+  contents: read
+  packages: read
 
+env:
+  # The token of this repository may not read the package of another one: see the README.
+  GITHUB_TOKEN: ${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+  GITHUB_USERNAME: ${{ github.actor }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -36,14 +37,35 @@ jobs:
       - name: Build, test and integration test
         run: ./gradlew build quarkusIntTest
 
-      # blueprint:start
+  # blueprint:start
+  new-service:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          java-version: '25'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Generate a service and build it
         run: |
           ./scripts/new-service.sh demo com.acme.demo "$RUNNER_TEMP/demo"
           cd "$RUNNER_TEMP/demo"
           if grep -rIi blueprint .; then echo "the old name is still there" >&2; exit 1; fi
           ./gradlew build quarkusIntTest
-      # blueprint:end
+
+  # blueprint:end
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
 
       - name: Docker build
         run: |
@@ -58,14 +80,6 @@ jobs:
   # The application in containers: the whole log chain (Fluent Bit and Loki).
   check-logs:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: read
-    env:
-      # The token of this repository may not read the package of another one: see the README.
-      GITHUB_TOKEN: ${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
-      GITHUB_USERNAME: ${{ github.actor }}
-
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -81,3 +95,23 @@ jobs:
 
       - name: Check the log chain
         run: ./scripts/check-logs.sh
+
+  # The check that the rules of main require: it passes only if all these jobs passed.
+  build:
+    runs-on: ubuntu-latest
+    # Without always() it would be skipped after a failure, and GitHub takes a skipped check as passed.
+    if: always()
+    needs:
+      - test
+      # blueprint:start
+      - new-service
+      # blueprint:end
+      - image
+      - check-logs
+    steps:
+      - name: Check the result of the other jobs
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do [ "$result" = success ] || exit 1; done
