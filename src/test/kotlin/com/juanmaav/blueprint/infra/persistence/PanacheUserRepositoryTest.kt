@@ -84,6 +84,7 @@ class PanacheUserRepositoryTest {
     @Test
     fun `find with a non-uuid id returns null`() {
         assertNull(tx.read { repository.findById("not-a-uuid") })
+        assertNull(parseId("1-1-1-1-1"))
     }
 
     @Test

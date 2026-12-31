@@ -23,8 +23,9 @@ import java.util.UUID
  * and returns the user as linked by the winner. If that delete fails, the answer is still the
  * linked user, and the failure is left in an error log.
  *
- * A user never keeps the id of a deleted account: the link is cleared first, and if that fails the
- * account stays. It can also stay if the process dies mid-way, because the undo lives in memory.
+ * A user never keeps the id of a deleted account: if the link may be saved it is cleared first, and
+ * if that fails the account stays. It can also stay if the process dies mid-way, because the undo
+ * lives in memory, or if the other service creates it after it was told to delete it.
  */
 @ApplicationScoped
 class LinkAccountUseCase(
@@ -47,8 +48,9 @@ class LinkAccountUseCase(
 
     private fun link(user: User): User =
         saga("link_account", logger, observer) {
-            val accountId = step(createAccount, CreateAccount.Input(UUID.randomUUID(), user))
-            step(saveAccount, SaveAccount.Input(user.id, accountId))
+            val creation = CreateAccount.Input(UUID.randomUUID(), user)
+            val accountId = step(createAccount, creation)
+            step(saveAccount, SaveAccount.Input(user.id, accountId) { creation.maybeSaved = true })
         }
 
     private fun find(userId: String): User? = tx.read { users.findById(userId) }

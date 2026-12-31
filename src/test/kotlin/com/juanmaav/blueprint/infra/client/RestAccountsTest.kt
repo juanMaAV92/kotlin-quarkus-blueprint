@@ -95,7 +95,7 @@ class RestAccountsTest {
         val user = users.insert(User.create("Ana", "ana@test.com", 30))
         val logger = RecordingLogger()
         val tx = DirectTransactions()
-        val create = CreateAccount(tx, users, RestAccounts(client, logger))
+        val create = CreateAccount(tx, users, RestAccounts(client, logger), logger)
         val link = LinkAccountUseCase(tx, users, create, SaveAccount(tx, users), logger, StepObserver.NONE)
 
         assertThrows<AccountServiceUnavailableException> { link.execute(user.id) }

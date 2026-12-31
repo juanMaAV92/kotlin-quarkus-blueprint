@@ -376,6 +376,7 @@ La **prueba de carga** comprueba que, con la base saturada, el servicio rechaza 
 - El outbox guarda el evento tal cual, **con datos personales** (nombre y correo). Las filas entregadas se borran a los 7 días; las que agotan sus intentos (`FAILED`) se quedan hasta que alguien las revise.
 - Un handler de `publish` **puede ejecutarse más de una vez**: usa `delivery.id` como clave de idempotencia. Sus llamadas necesitan timeouts muy por debajo de los 60 s que dura la reserva de una fila, o se vuelve a entregar mientras sigue corriendo.
 - La pila de `undo` de `saga` vive en memoria: si el proceso muere a la mitad, no se compensa.
+- Si el servicio de cuentas tarda más que los dos intentos de creación, el borrado puede llegarle antes de que termine de crear. **Ese servicio debe recordar las claves borradas** y no crear después una cuenta con una de ellas; si no, queda una cuenta sin usuario.
 - Un corte brusco (`SIGKILL`, falta de memoria) pierde las líneas en cola: hasta `LOG_ASYNC_QUEUE_LENGTH`, las que esperaban sitio y hasta 10.000 líneas HTTP que aún no habían entrado.
 - Si nadie lee la consola del contenedor y se llena, el apagado espera hasta que la plataforma lo mate.
 - `notify` puede perder avisos: si el servicio se detiene, si el handler falla o si ya hay 100 entregas en curso.

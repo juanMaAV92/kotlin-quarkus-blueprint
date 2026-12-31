@@ -46,7 +46,7 @@ class LinkAccountUseCaseTest {
     private fun useCase(
         users: UserRepository = repository,
         tx: Transactions = DirectTransactions(),
-    ) = LinkAccountUseCase(tx, users, CreateAccount(tx, users, accounts), SaveAccount(tx, users), logger, observer)
+    ) = LinkAccountUseCase(tx, users, CreateAccount(tx, users, accounts, logger), SaveAccount(tx, users), logger, observer)
 
     private fun existing(accountId: String? = null): User = repository.insert(User.create("Ana", EMAIL, 30).copy(accountId = accountId))
 
@@ -237,6 +237,24 @@ class LinkAccountUseCaseTest {
         assertSame(failure, thrown)
         assertEquals("account-${accounts.created.single()}", stored(user).accountId)
         assertEquals(emptyList<UUID>(), accounts.deleted)
+        val left = logger.at("error").single { it.message == "The account may be left without its user" }
+        assertEquals(mapOf("user_id" to user.id, "account_key" to accounts.created.single().toString()), left.attributes)
+    }
+
+    // Nothing was saved, so there is no link to clear before deleting.
+    @Test
+    fun `when the database is unavailable the account is still deleted`() {
+        val user = existing()
+        val failure = IllegalStateException("no connection available")
+        val down =
+            object : Transactions by DirectTransactions() {
+                override fun <T> write(block: () -> T): T = throw failure
+            }
+
+        val thrown = assertThrows<IllegalStateException> { useCase(tx = down).execute(user.id) }
+
+        assertSame(failure, thrown)
+        assertEquals(accounts.created, accounts.deleted)
     }
 
     @Test

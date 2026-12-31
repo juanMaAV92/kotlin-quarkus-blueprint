@@ -17,6 +17,8 @@ class SaveAccount(
     data class Input(
         val userId: String,
         val accountId: String,
+        /** Runs when all that is left is the commit, whose answer can be lost. */
+        val beforeCommit: () -> Unit,
     )
 
     override val name = "save_account"
@@ -26,6 +28,7 @@ class SaveAccount(
             val linked = users.linkAccount(input.userId, input.accountId)
             val current = users.findById(input.userId) ?: throw UserNotFoundException(input.userId)
             if (!linked) throw AccountAlreadyLinkedException(input.userId)
+            input.beforeCommit()
             current
         }
 }
