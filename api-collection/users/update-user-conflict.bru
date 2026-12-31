@@ -1,7 +1,7 @@
 meta {
-  name: Update User (version vieja)
+  name: Update User - Versión vieja
   type: http
-  seq: 5
+  seq: 11
 }
 
 put {
@@ -11,27 +11,27 @@ put {
 }
 
 params:path {
-  id: replace-with-an-id
+  id: {{userId}}
 }
 
 body:json {
   {
     "name": "Otro nombre",
-    "email": "juan@example.com",
+    "email": "{{email}}",
     "age": 26,
     "version": 0
   }
 }
 
+assert {
+  res.status: eq 409
+  res.body.code: eq USER_VERSION_CONFLICT
+  res.body.details.expected_version: eq 0
+  res.body.details.current_version: eq 1
+}
+
 docs {
-  # Update User — conflicto de versión
+  # Update User - Versión vieja
 
-  Ejecutar después de "Update User" con la misma `version`: la base ya está en una versión
-  mayor, así que responde 409 `USER_VERSION_CONFLICT` y no modifica nada.
-
-  ## Casuísticas
-
-  | Escenario | Resultado |
-  |-----------|-----------|
-  | `version` menor a la actual | 409 `USER_VERSION_CONFLICT` con `details.expectedVersion` y `details.currentVersion` |
+  La misma `version` que la petición anterior: el usuario ya va en otra, así que no cambia nada.
 }

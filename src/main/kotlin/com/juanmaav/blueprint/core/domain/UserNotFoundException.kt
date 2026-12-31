@@ -13,5 +13,5 @@ class UserNotFoundException(
         code = "USER_NOT_FOUND",
         messages = listOf("User $id not found"),
         kind = ErrorKind.NOT_FOUND,
-        details = mapOf("userId" to id),
+        details = mapOf("user_id" to id),
     )

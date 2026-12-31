@@ -27,6 +27,8 @@ import io.restassured.http.ContentType
 import jakarta.inject.Inject
 import org.eclipse.microprofile.rest.client.inject.RestClient
 import org.hamcrest.Matchers.equalTo
+import org.hamcrest.Matchers.hasKey
+import org.hamcrest.Matchers.not
 import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -150,7 +152,12 @@ class UserProfileApiTest {
     fun `a failing account service is retried, then 503`() {
         stub(ACCOUNTS, status(500))
 
-        profile(createUser()).then().statusCode(503).body("code", equalTo("ACCOUNT_SERVICE_UNAVAILABLE"))
+        profile(createUser())
+            .then()
+            .statusCode(503)
+            .body("code", equalTo("ACCOUNT_SERVICE_UNAVAILABLE"))
+            // What the other service did is for our log, not for our caller.
+            .body("$", not(hasKey("details")))
 
         assertEquals(2, calls(ACCOUNTS).size)
     }

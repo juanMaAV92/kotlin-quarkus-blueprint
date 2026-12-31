@@ -5,6 +5,7 @@ import io.quarkus.test.junit.QuarkusTest
 import io.restassured.RestAssured.given
 import io.restassured.http.ContentType
 import org.hamcrest.Matchers.equalTo
+import org.hamcrest.Matchers.greaterThan
 import org.hamcrest.Matchers.notNullValue
 import org.junit.jupiter.api.Test
 
@@ -129,9 +130,10 @@ class UserControllerTest {
             .get("/users?page=1&limit=10")
             .then()
             .statusCode(200)
-            .body("users", notNullValue())
-            .body("page", equalTo(1))
-            .body("limit", equalTo(10))
-            .body("total", notNullValue())
+            .body("data", notNullValue())
+            .body("meta.page", equalTo(1))
+            .body("meta.limit", equalTo(10))
+            .body("meta.total", greaterThan(0))
+            .body("meta.last_page", greaterThan(0))
     }
 }

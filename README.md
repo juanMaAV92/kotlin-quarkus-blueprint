@@ -13,7 +13,7 @@ Plantilla de servicio REST en Kotlin sobre Quarkus, con código bloqueante en hi
 
 - [Correr en local](#correr-en-local)
 - [Cómo viaja una petición](#cómo-viaja-una-petición) y [qué usar para cada cosa](#función-saga-publish-o-notify)
-- [Configuración](#configuración)
+- [Contrato de la API](#contrato-de-la-api) y [configuración](#configuración)
 - [Logs y trazas](#logs-y-trazas), [depurar una integración](#depurar-una-integración) y [apagado](#apagado)
 - [Pruebas](#pruebas) y [límites conocidos](#límites-conocidos)
 
@@ -57,7 +57,7 @@ X-Trace-Id: <id de la traza>
 
 Las dos últimas llaman a los servicios de cuentas (`ACCOUNT_URL`) y notificaciones (`NOTIFICATION_URL`, solo el perfil). En local no hay nada escuchando ahí, así que responden `503`, y el correo de bienvenida queda reintentando en segundo plano. Para probarlas, apunta esas variables a un simulador como WireMock.
 
-La especificación OpenAPI está en `/q/openapi`, la salud en `/health`, `/health/live` y `/health/ready`, y `api-collection/` es una colección de [Bruno](https://www.usebruno.com/downloads) con estas peticiones.
+La especificación OpenAPI está en `/q/openapi`, la salud en `/health`, `/health/live` y `/health/ready`, y `api-collection/` es una colección de [Bruno](https://www.usebruno.com/downloads) con estas peticiones y lo que cada una debe responder.
 
 <!-- blueprint:start -->
 ## Crea tu propio servicio
@@ -136,6 +136,29 @@ com.juanmaav.blueprint
 ```
 
 Fuera de `src/`: `observability/fluent-bit/` (de los contenedores a Loki), `scripts/` (comprobaciones de logs, apagado y carga) y `api-collection/`.
+
+## Contrato de la API
+
+Es el mismo de [go-blueprint](https://github.com/juanMaAV92/go-blueprint): un servicio hecho con uno puede llamar a otro hecho con el otro.
+
+Los campos van en `snake_case`. Todo error tiene la misma forma:
+
+```json
+{"code":"USER_VERSION_CONFLICT","messages":["User … was modified by someone else; reload and try again"],"details":{"user_id":"…","expected_version":0,"current_version":2}}
+```
+
+`code` es estable y sirve para decidir; `messages` es para personas; `details` solo aparece si hay datos útiles, y nunca trae lo que respondió otro servicio.
+
+| Código | Estado | Cuándo |
+|---|---|---|
+| `INVALID_REQUEST_BODY` | 400 | El cuerpo no es JSON o un campo tiene otro tipo |
+| `VALIDATION_FAILED` | 400 | Falta un campo o no cumple una regla. Trae todos los problemas a la vez. También `page` y `limit` fuera de rango |
+| `NOT_FOUND`, `METHOD_NOT_ALLOWED` | 404, 405 | La ruta no existe o no admite ese método |
+| `INTERNAL_ERROR` | 500 | La causa queda en el log, nunca en la respuesta |
+| `DATABASE_BUSY` | 503 | No hay conexiones libres |
+| `<SERVICIO>_SERVICE_TIMEOUT`, `…_UNAVAILABLE` | 504, 503 | Otro servicio no respondió a tiempo, o falló |
+
+Las listas responden `{"data":[…],"meta":{"total":42,"page":1,"limit":10,"last_page":5}}`.
 
 ## Configuración
 

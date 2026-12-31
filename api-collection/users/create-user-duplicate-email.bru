@@ -1,7 +1,7 @@
 meta {
-  name: Create User - Email repetido
+  name: Create User - Correo repetido
   type: http
-  seq: 6
+  seq: 7
 }
 
 post {
@@ -13,14 +13,18 @@ post {
 body:json {
   {
     "name": "Otra persona",
-    "email": " Juan@Example.com ",
+    "email": " {{email}} ",
     "age": 30
   }
 }
 
-docs {
-  # Create User - Email repetido
+assert {
+  res.status: eq 409
+  res.body.code: eq USER_EMAIL_TAKEN
+}
 
-  Ejecutar después de "Create User". El correo se compara sin espacios alrededor y en
-  minúsculas, así que responde 409 `USER_EMAIL_TAKEN` y no crea nada.
+docs {
+  # Create User - Correo repetido
+
+  El correo se compara sin espacios alrededor y en minúsculas. No crea nada.
 }

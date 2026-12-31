@@ -86,8 +86,8 @@ internal class IdempotentCalls(
     }
 
     companion object {
-        const val ERROR_TYPE = "errorType"
-        private const val HTTP_STATUS = "httpStatus"
+        const val ERROR_TYPE = "error_type"
+        private const val HTTP_STATUS = "http_status"
         private const val MAX_ATTEMPTS = 2
         private const val SERVER_ERROR = 500
         private val RETRIABLE_REJECTIONS = setOf(408, 429)

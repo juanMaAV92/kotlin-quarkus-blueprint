@@ -37,7 +37,7 @@ class OptimisticLockTest {
                 }
             }
         // Detected at flush time: the version we started from, no currentVersion (not re-read).
-        assertEquals(mapOf("userId" to user.id, "expectedVersion" to 0L), e.details)
+        assertEquals(mapOf("user_id" to user.id, "expected_version" to 0L), e.details)
         assertEquals("B", tx.read { repository.findById(user.id)!!.name })
     }
 }

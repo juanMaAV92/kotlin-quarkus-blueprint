@@ -46,9 +46,9 @@ class UpdateUserApiTest {
         put(id, """{"name":"Otra","email":"$email","age":31,"version":1}""")
             .statusCode(409)
             .body("code", equalTo("USER_VERSION_CONFLICT"))
-            .body("details.userId", equalTo(id))
-            .body("details.expectedVersion", equalTo(1))
-            .body("details.currentVersion", equalTo(2))
+            .body("details.user_id", equalTo(id))
+            .body("details.expected_version", equalTo(1))
+            .body("details.current_version", equalTo(2))
 
         given()
             .get("/users/$id")
@@ -85,14 +85,14 @@ class UpdateUserApiTest {
     }
 
     @Test
-    fun `missing or null age is 400 invalid body, missing version is fine`() {
+    fun `missing or null age is a validation error, missing version is fine`() {
         val id = createUser()
         put(id, """{"name":"Ana","email":"$email"}""")
             .statusCode(400)
-            .body("code", equalTo("INVALID_REQUEST_BODY"))
+            .body("code", equalTo("VALIDATION_FAILED"))
         put(id, """{"name":"Ana","email":"$email","age":null}""")
             .statusCode(400)
-            .body("code", equalTo("INVALID_REQUEST_BODY"))
+            .body("code", equalTo("VALIDATION_FAILED"))
         put(id, """{"name":"Ana","email":"$email","age":31,"version":null}""")
             .statusCode(200)
             .body("version", equalTo(1))
