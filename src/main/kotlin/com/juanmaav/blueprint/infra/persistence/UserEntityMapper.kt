@@ -24,4 +24,6 @@ internal fun User.toNewEntity(): UserEntity {
     }
 }
 
-internal fun parseId(id: String): UUID? = runCatching { UUID.fromString(id) }.getOrNull()
+/** Only the usual way to write a UUID: `fromString` also accepts shorter ones. */
+internal fun parseId(id: String): UUID? =
+    runCatching { UUID.fromString(id) }.getOrNull()?.takeIf { it.toString().equals(id, ignoreCase = true) }

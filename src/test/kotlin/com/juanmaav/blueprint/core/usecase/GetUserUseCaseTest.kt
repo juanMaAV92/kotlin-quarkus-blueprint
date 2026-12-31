@@ -26,6 +26,6 @@ class GetUserUseCaseTest {
         val ex = assertThrows<UserNotFoundException> { useCase.execute("does-not-exist") }
 
         assertEquals("USER_NOT_FOUND", ex.code)
-        assertEquals("does-not-exist", ex.details["userId"])
+        assertEquals("does-not-exist", ex.details["user_id"])
     }
 }

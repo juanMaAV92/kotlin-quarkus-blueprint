@@ -166,3 +166,10 @@ app:
         url: http://localhost:1
       account:
         url: http://localhost:1
+
+# The OpenAPI document does not follow quarkus.jackson: without this it announces accountId.
+mp:
+  openapi:
+    extensions:
+      smallrye:
+        property-naming-strategy: com.fasterxml.jackson.databind.PropertyNamingStrategies$SnakeCaseStrategy

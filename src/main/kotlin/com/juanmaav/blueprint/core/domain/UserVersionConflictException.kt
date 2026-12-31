@@ -14,8 +14,8 @@ class UserVersionConflictException(
         kind = ErrorKind.CONFLICT,
         details =
             buildMap {
-                put("userId", id)
-                expected?.let { put("expectedVersion", it) }
-                actual?.let { put("currentVersion", it) }
+                put("user_id", id)
+                expected?.let { put("expected_version", it) }
+                actual?.let { put("current_version", it) }
             },
     )

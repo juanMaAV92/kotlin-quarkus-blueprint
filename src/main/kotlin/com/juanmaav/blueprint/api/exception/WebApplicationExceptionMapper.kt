@@ -7,7 +7,6 @@ import jakarta.ws.rs.core.MediaType
 import jakarta.ws.rs.core.Response
 import jakarta.ws.rs.ext.ExceptionMapper
 import jakarta.ws.rs.ext.Provider
-import java.time.Instant
 
 /** Framework HTTP errors (unknown route, wrong method, wrong media type...) with the same envelope. */
 @Provider
@@ -24,6 +23,7 @@ class WebApplicationExceptionMapper : ExceptionMapper<WebApplicationException> {
             when (status) {
                 404 -> "NOT_FOUND"
                 405 -> "METHOD_NOT_ALLOWED"
+                413 -> "REQUEST_ENTITY_TOO_LARGE"
                 415 -> "UNSUPPORTED_MEDIA_TYPE"
                 else -> "HTTP_ERROR"
             }
@@ -34,7 +34,6 @@ class WebApplicationExceptionMapper : ExceptionMapper<WebApplicationException> {
                 ErrorResponse(
                     code = code,
                     messages = listOf(e.response.statusInfo.reasonPhrase ?: "HTTP $status"),
-                    timestamp = Instant.now().toString(),
                 ),
             ).build()
     }

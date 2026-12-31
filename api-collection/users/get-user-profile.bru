@@ -1,7 +1,7 @@
 meta {
   name: Get User Profile
   type: http
-  seq: 8
+  seq: 13
 }
 
 get {
@@ -11,14 +11,19 @@ get {
 }
 
 params:path {
-  id: replace-with-an-id
+  id: {{userId}}
+}
+
+assert {
+  res.status: in 200, 503
 }
 
 docs {
   # Get User Profile
 
-  El usuario con su cuenta (`null` si no tiene) y sus preferencias de notificación. Las dos
-  llamadas externas van en paralelo; si una falla, falla el perfil.
+  El usuario con su cuenta (`null` si no tiene) y sus preferencias. Las dos llamadas externas van en
+  paralelo; si una falla, falla el perfil. En local responde 503 si no hay un servicio de
+  notificaciones.
 
   ## Errores posibles
   - `USER_NOT_FOUND` (404)

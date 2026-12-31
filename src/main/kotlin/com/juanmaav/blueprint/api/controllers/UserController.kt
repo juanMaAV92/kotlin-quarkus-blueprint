@@ -1,7 +1,9 @@
 package com.juanmaav.blueprint.api.controllers
 
 import com.juanmaav.blueprint.api.dto.CreateUserRequest
-import com.juanmaav.blueprint.api.dto.PagedUsersResponse
+import com.juanmaav.blueprint.api.dto.PageMeta
+import com.juanmaav.blueprint.api.dto.PageParams
+import com.juanmaav.blueprint.api.dto.PageResponse
 import com.juanmaav.blueprint.api.dto.ProfileAccountResponse
 import com.juanmaav.blueprint.api.dto.ProfilePreferencesResponse
 import com.juanmaav.blueprint.api.dto.UpdateUserRequest
@@ -20,7 +22,6 @@ import io.smallrye.common.annotation.RunOnVirtualThread
 import jakarta.enterprise.context.RequestScoped
 import jakarta.inject.Inject
 import jakarta.ws.rs.Consumes
-import jakarta.ws.rs.DefaultValue
 import jakarta.ws.rs.GET
 import jakarta.ws.rs.POST
 import jakarta.ws.rs.PUT
@@ -51,9 +52,9 @@ class UserController
         fun create(request: CreateUserRequest): UserResponse {
             val user =
                 User.create(
-                    name = request.name,
-                    email = request.email,
-                    age = request.age,
+                    name = request.name.orEmpty(),
+                    email = request.email.orEmpty(),
+                    age = request.age ?: 0,
                 )
 
             return createUserPort.execute(user).toResponse()
@@ -80,7 +81,7 @@ class UserController
             updateUserPort
                 .execute(
                     id = id,
-                    changes = UserChanges(name = request.name, email = request.email, age = request.age),
+                    changes = UserChanges(request.name.orEmpty(), request.email.orEmpty(), request.age ?: 0),
                     expectedVersion = request.version,
                 ).toResponse()
 
@@ -94,15 +95,20 @@ class UserController
 
         @GET
         fun list(
-            @QueryParam("page") @DefaultValue("1") page: Int,
-            @QueryParam("limit") @DefaultValue("10") limit: Int,
-        ): PagedUsersResponse {
-            val result = listUsersPort.execute(page, limit)
-            return PagedUsersResponse(
-                users = result.items.map { it.toResponse() },
-                page = result.page,
-                limit = result.limit,
-                total = result.total,
+            @QueryParam("page") page: String?,
+            @QueryParam("limit") limit: String?,
+        ): PageResponse<UserResponse> {
+            val params = PageParams.of(page, limit)
+            val result = listUsersPort.execute(params.page, params.limit)
+            return PageResponse(
+                data = result.items.map { it.toResponse() },
+                meta =
+                    PageMeta(
+                        total = result.total,
+                        page = result.page,
+                        limit = result.limit,
+                        lastPage = (result.total + result.limit - 1) / result.limit,
+                    ),
             )
         }
     }

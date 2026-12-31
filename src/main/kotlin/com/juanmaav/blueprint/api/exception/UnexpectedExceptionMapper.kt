@@ -6,7 +6,6 @@ import jakarta.ws.rs.core.MediaType
 import jakarta.ws.rs.core.Response
 import jakarta.ws.rs.ext.ExceptionMapper
 import jakarta.ws.rs.ext.Provider
-import java.time.Instant
 
 /** Anything not mapped above: logged with its stack trace, answered without internal details. */
 @Provider
@@ -18,7 +17,7 @@ class UnexpectedExceptionMapper(
         return Response
             .status(500)
             .type(MediaType.APPLICATION_JSON)
-            .entity(ErrorResponse(code = "INTERNAL_ERROR", messages = listOf("Internal error"), timestamp = Instant.now().toString()))
+            .entity(ErrorResponse(code = "INTERNAL_ERROR", messages = listOf("Internal error")))
             .build()
     }
 }

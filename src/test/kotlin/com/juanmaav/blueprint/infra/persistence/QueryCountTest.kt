@@ -34,7 +34,7 @@ class QueryCountTest {
                 .then()
                 .statusCode(200)
                 .extract()
-        assertEquals(limit, response.jsonPath().getList<Any>("users").size)
+        assertEquals(limit, response.jsonPath().getList<Any>("data").size)
         val traceId = response.header("X-Trace-Id")
         return collector.spans
             .filter { it.traceId == traceId }

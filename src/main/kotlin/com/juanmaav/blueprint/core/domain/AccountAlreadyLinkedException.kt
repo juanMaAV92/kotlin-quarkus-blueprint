@@ -10,5 +10,5 @@ class AccountAlreadyLinkedException(
         code = "ACCOUNT_ALREADY_LINKED",
         messages = listOf("User $id already has an account"),
         kind = ErrorKind.CONFLICT,
-        details = mapOf("userId" to id),
+        details = mapOf("user_id" to id),
     )

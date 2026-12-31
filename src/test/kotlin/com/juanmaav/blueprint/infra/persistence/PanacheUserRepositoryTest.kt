@@ -84,6 +84,7 @@ class PanacheUserRepositoryTest {
     @Test
     fun `find with a non-uuid id returns null`() {
         assertNull(tx.read { repository.findById("not-a-uuid") })
+        assertNull(parseId("1-1-1-1-1"))
     }
 
     @Test
@@ -130,7 +131,7 @@ class PanacheUserRepositoryTest {
                 tx.write { repository.update(inserted.copy(name = "stale")) }
             }
 
-        assertEquals(mapOf("userId" to user.id, "expectedVersion" to 0L, "currentVersion" to 1L), e.details)
+        assertEquals(mapOf("user_id" to user.id, "expected_version" to 0L, "current_version" to 1L), e.details)
         assertEquals("Ada L.", tx.read { repository.findById(user.id)!!.name })
     }
 }

@@ -1,7 +1,9 @@
 package com.juanmaav.blueprint.api.exception
 
 import com.juanmaav.platform.exception.ErrorKind
+import com.juanmaav.platform.exception.ErrorResponse
 import com.juanmaav.platform.exception.PlatformException
+import com.juanmaav.platform.logger.StructuredLogger
 import jakarta.ws.rs.core.MediaType
 import jakarta.ws.rs.core.Response
 import jakarta.ws.rs.ext.ExceptionMapper
@@ -20,12 +22,23 @@ fun statusFor(kind: ErrorKind): Int =
         ErrorKind.TIMEOUT -> 504
     }
 
+/** The details of a 5xx are for the log: they say what failed inside, or in another service. */
 @Provider
-class PlatformExceptionMapper : ExceptionMapper<PlatformException> {
-    override fun toResponse(e: PlatformException): Response =
-        Response
-            .status(statusFor(e.kind))
+class PlatformExceptionMapper(
+    private val logger: StructuredLogger,
+) : ExceptionMapper<PlatformException> {
+    override fun toResponse(e: PlatformException): Response {
+        val status = statusFor(e.kind)
+        val internal = status >= SERVER_ERROR && e.details.isNotEmpty()
+        if (internal) logger.warn("http_error", e.code, e.details)
+        return Response
+            .status(status)
             .type(MediaType.APPLICATION_JSON)
-            .entity(e.toErrorResponse())
+            .entity(if (internal) ErrorResponse(e.code, e.messages) else e.toErrorResponse())
             .build()
+    }
+
+    private companion object {
+        const val SERVER_ERROR = 500
+    }
 }
