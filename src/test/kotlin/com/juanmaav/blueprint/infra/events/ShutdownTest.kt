@@ -62,8 +62,8 @@ class ShutdownTest {
             relay.deliverDue()
             bus.notify(ProbeEvent(key))
             assertTrue(started.await(5, TimeUnit.SECONDS), "the three deliveries never started")
-            // The worker that a worker starts when it takes a row has found nothing and left: it cannot take the next row.
-            assertTrue(relay.awaitWorkers(atMost = 1, System.nanoTime() + Duration.ofSeconds(5).toNanos()))
+            // The round that took the row has ended: it cannot take the next one.
+            assertTrue(relay.awaitSlots(atMost = 1, System.nanoTime() + Duration.ofSeconds(5).toNanos()))
             val waiting = rows.add(payload = """{"key":"${Probes.newKey()}"}""")
 
             val before = System.nanoTime()

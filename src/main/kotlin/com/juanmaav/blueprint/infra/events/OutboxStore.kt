@@ -16,6 +16,15 @@ data class ReservedRow(
     val deliverable: Boolean,
 )
 
+/** How attempt number [attempt] ended: SENT, FAILED, or PENDING to be due again in [retryInSeconds]. */
+data class AttemptResult(
+    val id: UUID,
+    val attempt: Int,
+    val status: OutboxStatus,
+    val error: String? = null,
+    val retryInSeconds: Int = 0,
+)
+
 /**
  * SQL of the `outbox` table. Every function must be called inside a `Transactions.write` block.
  *
@@ -53,98 +62,87 @@ class OutboxStore(
     }
 
     /**
-     * Reserves the due row that has waited longest, for [reservationSeconds], or returns null when
-     * none is due. One statement: it counts the attempt and moves `next_attempt_at`, so nobody
-     * else sees the row as due until the reservation ends. Rows locked by another relay doing the
-     * same are skipped, not waited for.
+     * Reserves up to [limit] due rows, those that have waited longest, for [reservationSeconds]. One
+     * statement: it counts the attempt and moves `next_attempt_at`, so nobody else sees them as due
+     * until the reservation ends. Rows locked by another relay doing the same are skipped, not
+     * waited for.
      *
      * A due row that already used [maxAttempts] had its last attempt reserved and never got a
      * result (the relay died, or the delivery outlived the reservation): it becomes FAILED here,
      * without another delivery.
+     *
+     * `ANY(ARRAY(...))` makes PostgreSQL look for the rows by id. With a join, and a limit it does
+     * not know when it plans, it can choose to read the whole table.
      */
-    fun reserveOne(
+    fun reserve(
+        limit: Int,
         reservationSeconds: Int,
         maxAttempts: Int,
-    ): ReservedRow? {
+    ): List<ReservedRow> {
         val sql =
             """
-            WITH due AS MATERIALIZED (
+            UPDATE outbox
+            SET status = CASE WHEN attempts >= :maxAttempts THEN 'FAILED' ELSE status END,
+                last_error = CASE WHEN attempts >= :maxAttempts THEN :noResult ELSE last_error END,
+                attempts = CASE WHEN attempts >= :maxAttempts THEN attempts ELSE attempts + 1 END,
+                next_attempt_at = now() + CAST(:reservationSeconds AS integer) * interval '1 second'
+            WHERE id = ANY(ARRAY(
                 SELECT id FROM outbox
                 WHERE status = 'PENDING' AND next_attempt_at <= now()
                 ORDER BY next_attempt_at
-                LIMIT 1
+                LIMIT :limit
                 FOR UPDATE SKIP LOCKED
-            )
-            UPDATE outbox o
-            SET status = CASE WHEN o.attempts >= :maxAttempts THEN 'FAILED' ELSE o.status END,
-                last_error = CASE WHEN o.attempts >= :maxAttempts THEN :noResult ELSE o.last_error END,
-                attempts = CASE WHEN o.attempts >= :maxAttempts THEN o.attempts ELSE o.attempts + 1 END,
-                next_attempt_at = now() + CAST(:reservationSeconds AS integer) * interval '1 second'
-            FROM due
-            WHERE o.id = due.id
-            RETURNING o.id, o.event, o.handler, CAST(o.payload AS text), o.traceparent, o.attempts, o.status
+            ))
+            RETURNING id, event, handler, CAST(payload AS text), traceparent, attempts, status
             """.trimIndent()
-        val column =
-            entityManager
-                .createNativeQuery(sql)
-                .setParameter("maxAttempts", maxAttempts)
-                .setParameter("noResult", NO_RESULT)
-                .setParameter("reservationSeconds", reservationSeconds)
-                .resultList
-                .firstOrNull() as Array<*>? ?: return null
-        return ReservedRow(
-            id = column[0] as UUID,
-            event = column[1] as String,
-            handler = column[2] as String,
-            payload = column[3] as String,
-            traceparent = column[4] as String?,
-            attempt = (column[5] as Number).toInt(),
-            deliverable = column[6] == OutboxStatus.PENDING.name,
-        )
+        return entityManager
+            .createNativeQuery(sql)
+            .setParameter("maxAttempts", maxAttempts)
+            .setParameter("noResult", NO_RESULT)
+            .setParameter("reservationSeconds", reservationSeconds)
+            .setParameter("limit", limit)
+            .resultList
+            .map { row ->
+                val column = row as Array<*>
+                ReservedRow(
+                    id = column[0] as UUID,
+                    event = column[1] as String,
+                    handler = column[2] as String,
+                    payload = column[3] as String,
+                    traceparent = column[4] as String?,
+                    attempt = (column[5] as Number).toInt(),
+                    deliverable = column[6] == OutboxStatus.PENDING.name,
+                )
+            }
     }
 
     /**
-     * Records that attempt number [attempt] delivered the row. Returns false, changing nothing,
-     * when the row is no longer on that attempt: the reservation expired and another relay took it.
+     * Records how several attempts ended, in one statement, and returns the ids it changed. One that
+     * is missing is no longer on that attempt: the reservation expired and another relay took it.
      */
-    fun markSent(
-        id: UUID,
-        attempt: Int,
-    ): Boolean =
+    fun record(results: List<AttemptResult>): Set<UUID> =
         entityManager
             .createNativeQuery(
                 """
-                UPDATE outbox SET status = 'SENT', sent_at = now(), last_error = NULL
-                WHERE id = :id AND attempts = :attempt AND status = 'PENDING'
+                UPDATE outbox o
+                SET status = r.status, last_error = NULLIF(r.error, ''),
+                    sent_at = CASE WHEN r.status = 'SENT' THEN now() END,
+                    next_attempt_at = now() + r.retry_in * interval '1 second'
+                FROM unnest(
+                    CAST(:ids AS uuid[]), CAST(:attempts AS integer[]), CAST(:statuses AS text[]),
+                    CAST(:errors AS text[]), CAST(:retries AS integer[])
+                ) AS r (id, attempt, status, error, retry_in)
+                WHERE o.id = r.id AND o.attempts = r.attempt AND o.status = 'PENDING'
+                RETURNING o.id
                 """.trimIndent(),
-            ).setParameter("id", id)
-            .setParameter("attempt", attempt)
-            .executeUpdate() == 1
-
-    /**
-     * Records that attempt number [attempt] failed with [error]: due again in [retryInSeconds], or
-     * FAILED for good when it is null. Returns false, changing nothing, as [markSent] does.
-     */
-    fun markFailed(
-        id: UUID,
-        attempt: Int,
-        error: String,
-        retryInSeconds: Int?,
-    ): Boolean =
-        entityManager
-            .createNativeQuery(
-                """
-                UPDATE outbox
-                SET status = :status, last_error = :error,
-                    next_attempt_at = now() + CAST(:retryInSeconds AS integer) * interval '1 second'
-                WHERE id = :id AND attempts = :attempt AND status = 'PENDING'
-                """.trimIndent(),
-            ).setParameter("status", (if (retryInSeconds == null) OutboxStatus.FAILED else OutboxStatus.PENDING).name)
-            .setParameter("error", error.take(LAST_ERROR_MAX_LENGTH))
-            .setParameter("retryInSeconds", retryInSeconds ?: 0)
-            .setParameter("id", id)
-            .setParameter("attempt", attempt)
-            .executeUpdate() == 1
+            ).setParameter("ids", results.map { it.id }.toTypedArray())
+            .setParameter("attempts", results.map { it.attempt }.toTypedArray())
+            .setParameter("statuses", results.map { it.status.name }.toTypedArray())
+            .setParameter("errors", results.map { it.error.orEmpty().take(LAST_ERROR_MAX_LENGTH) }.toTypedArray())
+            .setParameter("retries", results.map { it.retryInSeconds }.toTypedArray())
+            .resultList
+            .map { it as UUID }
+            .toSet()
 
     /** Deletes at most [limit] rows sent more than [olderThanSeconds] ago, oldest first, and returns how many. */
     fun deleteSent(

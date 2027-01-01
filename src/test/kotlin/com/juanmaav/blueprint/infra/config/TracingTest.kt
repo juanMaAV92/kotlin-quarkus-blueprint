@@ -167,7 +167,8 @@ class TracingTest {
         assertEquals(SpanKind.CLIENT, http.kind)
         assertEquals(1, sql(save, "flow_probe").size, "the query of the step")
         assertTrue(sql(save, "outbox").isNotEmpty(), "the insert of the event")
-        assertTrue(sql(outbox, "outbox").isNotEmpty(), "the record of the delivery")
+        // Results share their transaction, so it is in the trace of none of them.
+        assertTrue(sql(outbox, "outbox").isEmpty(), "the record of the delivery")
 
         val expected =
             mapOf(

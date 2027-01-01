@@ -109,7 +109,7 @@ flowchart LR
 
 Los pasos de una `saga` son clases de `core/step/`: `Step` si no hay nada que deshacer, `UndoableStep` si lo hay. Corren en el orden en que el caso de uso los llama.
 
-Un `EventHandler` es un bean: con implementarlo basta. El evento lleva `@EventName`. Un handler de `publish` falla lanzando y el relay lo reintenta (hasta 10 intentos, con espera `2^intento` segundos y máximo 5 minutos). Para leer de varios sitios a la vez, `Parallel`, fuera de toda transacción.
+Un `EventHandler` es un bean: con implementarlo basta. El evento lleva `@EventName`. Un handler de `publish` falla lanzando y el relay lo reintenta (hasta 10 intentos, con espera `2^intento` segundos y máximo 5 minutos). Cada instancia entrega hasta 50 eventos a la vez, y cuando hay muchos los reserva y los guarda por lotes: ese es también el máximo de llamadas simultáneas que recibe el servicio al que llame un handler. Para leer de varios sitios a la vez, `Parallel`, fuera de toda transacción.
 
 ## Estructura
 
