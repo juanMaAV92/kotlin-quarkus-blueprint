@@ -121,11 +121,11 @@ class OutboxRelayTest {
     }
 
     /**
-     * Waits until only the worker stuck in a delivery is alive. A worker that takes a row starts
-     * another one, which looks for more: a row the test then makes due must not be taken by it.
+     * Waits until only the stuck delivery has a slot. The round that started it may still be looking
+     * for more: a row the test then makes due must not be taken by it.
      */
-    private fun OutboxRelay.onlyTheBlockedWorkerIsLeft() =
-        assertTrue(awaitWorkers(atMost = 1, System.nanoTime() + Duration.ofSeconds(5).toNanos()), "more than one worker still alive")
+    private fun OutboxRelay.onlyTheBlockedDeliveryIsLeft() =
+        assertTrue(awaitSlots(atMost = 1, System.nanoTime() + Duration.ofSeconds(5).toNanos()), "more than one slot still taken")
 
     @Test
     fun `one row per handler, and only the failed one is retried`() {
@@ -312,7 +312,7 @@ class OutboxRelayTest {
         val key = Probes.newKey()
         val id = probeRow(key)
         // A relay that reserved the row and died before delivering it.
-        val reserved = checkNotNull(tx.write { store.reserveOne(reservationSeconds = 60, maxAttempts = 10) })
+        val reserved = tx.write { store.reserve(limit = 1, reservationSeconds = 60, maxAttempts = 10) }.single()
         assertEquals(id to 1, reserved.id to reserved.attempt)
 
         assertEquals(0, relay.runOnce(), "reserved for 60 s: nobody else takes it")
@@ -363,7 +363,7 @@ class OutboxRelayTest {
             val slow = executor.submit<Int> { late.runOnce() }
             try {
                 assertTrue(started.await(5, TimeUnit.SECONDS), "the first delivery never started")
-                late.onlyTheBlockedWorkerIsLeft()
+                late.onlyTheBlockedDeliveryIsLeft()
                 rows.expire(id) // its reservation runs out while it is still delivering
                 assertEquals(1, relay.runOnce())
             } finally {
@@ -431,25 +431,43 @@ class OutboxRelayTest {
     }
 
     @Test
-    fun `at most 5 deliveries run at once`() {
+    fun `at most 50 deliveries run at once`() {
         val key = Probes.newKey()
-        val blocked = Blocked(key, deliveries = 5)
-        repeat(8) { probeRow(key) }
+        val blocked = Blocked(key, deliveries = 50)
+        repeat(70) { probeRow(key) }
 
         Executors.newVirtualThreadPerTaskExecutor().use { executor ->
             val run = executor.submit<Int> { relay.runOnce() }
             try {
                 blocked.awaitStarted()
-                // Bounded: a sixth delivery, if the limit were not kept, would start within this wait.
-                assertFalse(blocked.oneTooMany.await(300, TimeUnit.MILLISECONDS), "a sixth delivery started")
+                // Bounded: one delivery more, if the limit were not kept, would start within this wait.
+                assertFalse(blocked.oneTooMany.await(300, TimeUnit.MILLISECONDS), "one delivery more started")
             } finally {
                 blocked.release.countDown()
             }
-            assertEquals(8, run.get(10, TimeUnit.SECONDS))
+            assertEquals(70, run.get(10, TimeUnit.SECONDS))
         }
 
-        assertEquals(5, blocked.mostAtOnce.get())
-        assertEquals(8, Probes.of(key).size)
+        assertEquals(50, blocked.mostAtOnce.get())
+        assertEquals(70, Probes.of(key).size)
+    }
+
+    @Test
+    fun `rows reserved and recorded together keep their own result`() {
+        val good = Probes.newKey()
+        val bad = Probes.newKey()
+        Probes.script(bad) { error("down") }
+        repeat(80) { probeRow(good) }
+        repeat(40) { probeRow(bad) }
+        val transactions = CountingTransactions()
+
+        assertEquals(120, relay(transactions).runOnce())
+
+        assertTrue(rows.ofKey(good).all { it.status == OutboxStatus.SENT && it.sentAt != null && it.lastError == null })
+        assertTrue(rows.ofKey(bad).all { it.status == OutboxStatus.PENDING && it.sentAt == null && it.lastError != null })
+        assertTrue((rows.ofKey(good) + rows.ofKey(bad)).all { it.attempts == 1 })
+        // One by one it would be 240. How many share each transaction depends on the moment.
+        assertTrue(transactions.writes.get() < 120, "${transactions.writes} transactions for 120 rows")
     }
 
     @Test
@@ -463,15 +481,15 @@ class OutboxRelayTest {
             relay.deliverDue() // a tick: it must come back with the delivery still running
             hung.awaitStarted()
 
-            val keys = List(30) { Probes.newKey() }
-            val delivered = CountDownLatch(30)
+            val keys = List(130) { Probes.newKey() }
+            val delivered = CountDownLatch(130)
             keys.forEach { key ->
                 Probes.script(key) { delivered.countDown() }
                 probeRow(key)
             }
             relay.deliverDue()
 
-            assertTrue(delivered.await(10, TimeUnit.SECONDS), "${delivered.count} of 30 rows not delivered behind a hung handler")
+            assertTrue(delivered.await(10, TimeUnit.SECONDS), "${delivered.count} of 130 rows not delivered behind a hung handler")
             assertEquals(1L, hung.release.count, "the hung delivery is still running")
             assertEquals(OutboxStatus.PENDING, rows.byId(hungRow).status)
         } finally {
@@ -479,7 +497,7 @@ class OutboxRelayTest {
         }
         assertTrue(relay.stop(Duration.ofSeconds(5)))
         assertEquals(OutboxStatus.SENT, rows.byId(hungRow).status)
-        assertEquals(31L, rows.count())
+        assertEquals(131L, rows.count())
         assertEquals(0, relay(tx).runOnce(), "everything was delivered and recorded")
     }
 
@@ -490,7 +508,9 @@ class OutboxRelayTest {
 
         relay.deliverDue()
 
-        assertTrue(relay.awaitIdle(System.nanoTime() + Duration.ofSeconds(5).toNanos()), "the tick's worker finished")
+        val deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos()
+        while (transactions.writes.get() == 0 && System.nanoTime() < deadline) Thread.sleep(5)
+        assertTrue(relay.awaitIdle(System.nanoTime() + Duration.ofSeconds(5).toNanos()), "the tick's round finished")
         assertEquals(1, transactions.writes.get())
     }
 
@@ -615,7 +635,7 @@ class OutboxRelayTest {
                 val round = executor.submit<Int> { relay.runOnce() }
                 try {
                     assertTrue(reserving.await(5, TimeUnit.SECONDS), "the reservation never started")
-                    assertFalse(relay.stop(Duration.ofMillis(50)), "the worker is still reserving")
+                    assertFalse(relay.stop(Duration.ofMillis(50)), "the round is still reserving")
                 } finally {
                     resume.countDown()
                 }
@@ -644,7 +664,7 @@ class OutboxRelayTest {
             val last: UUID
             try {
                 blocked.awaitStarted()
-                relay.onlyTheBlockedWorkerIsLeft()
+                relay.onlyTheBlockedDeliveryIsLeft()
                 fresh = probeRow()
                 last = probeRow(attempts = 9)
                 assertFalse(relay.stop(Duration.ofMillis(50)), "the delivery is still running")
@@ -654,7 +674,7 @@ class OutboxRelayTest {
             } finally {
                 blocked.release.countDown()
             }
-            assertEquals(1, round.get(5, TimeUnit.SECONDS), "its worker took nothing else after the stop")
+            assertEquals(1, round.get(5, TimeUnit.SECONDS), "it took nothing else after the stop")
             assertEquals(OutboxStatus.SENT, rows.byId(running).status)
 
             assertEquals(0, relay.runOnce())

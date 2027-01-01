@@ -175,6 +175,7 @@ class ArchitectureTest {
             mapOf(
                 // The event bus delivers on virtual threads of its own, each with a bounded admission.
                 "$main/infra/events/OutboxRelay.kt" to virtualThread,
+                "$main/infra/events/ResultRecorder.kt" to virtualThread,
                 "$main/infra/events/AfterCommitDispatcher.kt" to virtualThread,
                 // The logs are written off the thread of the request, which must not wait for the output.
                 "$main/infra/config/HttpLogWriter.kt" to Regex("""Thread\s*\.\s*ofVirtual|Executors\s*\."""),
