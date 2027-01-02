@@ -114,7 +114,7 @@ class HttpServerLogTest {
     }
 
     @Test
-    fun `server errors are one line at error level`() {
+    fun `a server error is one line at error level, and an overload or a service that is down at warn`() {
         wireMock.stubFor(post(urlEqualTo("/accounts")).willReturn(aResponse().withStatus(500)))
         val id =
             create(user())
@@ -126,7 +126,7 @@ class HttpServerLogTest {
         val unavailable = given().post("/users/$id/account")
         val failed = given().get("/test-errors/boom")
 
-        assertLine(lineOf(unavailable), "POST", "/users/{id}/account", 503, level = "error")
+        assertLine(lineOf(unavailable), "POST", "/users/{id}/account", 503, level = "warn")
         assertLine(lineOf(failed), "GET", "/test-errors/boom", 500, level = "error")
     }
 

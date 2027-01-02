@@ -152,15 +152,19 @@ class HttpLogWriter(
                 "response_body" to line.responseBody,
             ).filter { it.second != null }.toMap()
         val message = "${line.method} ${line.route} ${line.status ?: line.errorType}"
-        if (line.status == null || line.status >= SERVER_ERROR || line.errorType != null) {
-            logger.error(step, message, attributes = attributes)
-        } else {
-            logger.info(step, message, attributes)
+        when {
+            line.status == null || line.errorType != null -> logger.error(step, message, attributes = attributes)
+            line.status in OVERLOADED -> logger.warn(step, message, attributes)
+            line.status >= SERVER_ERROR -> logger.error(step, message, attributes = attributes)
+            else -> logger.info(step, message, attributes)
         }
     }
 
     private companion object {
         const val SERVER_ERROR = 500
+
+        // Too much load, or a failure of another service: this one works as it should.
+        val OVERLOADED = setOf(503, 504)
         val REPORT_EVERY_NANOS = TimeUnit.SECONDS.toNanos(1)
     }
 }
