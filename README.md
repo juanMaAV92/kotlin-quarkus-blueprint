@@ -301,6 +301,7 @@ Una línea es un objeto JSON plano en la salida estándar:
 
 - `step` dice qué escribió la línea: `http.server`, `http.client`, `audit`, `outbox_relay`, `link_account`… y `framework` para las de Quarkus y las librerías.
 - `level` va en minúsculas. Solo lo escrito durante el arranque, antes de que la aplicación esté lista (migraciones), sale con `level` en mayúsculas y sin `step`.
+- Una petición que termina en 503 o 504 queda en `warn`: hay demasiada carga o falla otro servicio. Los demás 5xx quedan en `error`.
 - Los correos se enmascaran (`a***@example.com`), y los atributos cuyo nombre contiene `password`, `token`, `secret`, `authorization`, `cookie`, `credential` o `api_key`.
 - `X-Trace-Id` en la respuesta es el `trace_id` de sus líneas, también de las entregas de `publish` que provocó.
 - Las líneas HTTP (`http.server` y `http.client`) se escriben fuera del hilo de la petición. Como máximo **10.000** esperan su turno; menos si son grandes (unos 40 MB en total); si la salida no da abasto, las siguientes **se descartan** y una línea `warn` con `step` `http_log` dice cuántas (`dropped`).
